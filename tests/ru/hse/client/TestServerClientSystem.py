@@ -1,23 +1,28 @@
 import os
 import time
-import socket
-import pytest
-from subprocess import Popen, PIPE
 from pathlib import Path
 from random import randint
+from subprocess import PIPE, Popen
+
+import pytest
+import requests
 
 from ru.hse.client.Client import Client
 
 
-def _wait_port(host: str, port: int, timeout_s: float = 10.0) -> None:
-    deadline = time.time() + timeout_s
-    while time.time() < deadline:
+def _wait_server(timeout_s: float = 12.0) -> None:
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
         try:
-            with socket.create_connection((host, port), timeout=0.3):
+            response = requests.post(
+                "http://127.0.0.1:7000/account/balance", json={}, timeout=0.3
+            )
+            if response.status_code == 200:
                 return
-        except OSError:
-            time.sleep(0.1)
-    raise RuntimeError(f"Server did not start on {host}:{port} within {timeout_s}s")
+        except requests.RequestException:
+            pass
+        time.sleep(0.1)
+    raise RuntimeError(f"Java server was not ready within {timeout_s}s")
 
 
 class TestServerClientSystem:
@@ -41,7 +46,7 @@ class TestServerClientSystem:
             text=True,
         )
 
-        _wait_port("127.0.0.1", 7000, timeout_s=12)
+        _wait_server()
 
         yield "local-server"
 
@@ -77,7 +82,7 @@ class TestServerClientSystem:
 
         # assert
         assert account is not None
-        assert account.active_session
+        assert account.active_session is not None
 
         self.client.logout(account)
 
@@ -93,6 +98,6 @@ class TestServerClientSystem:
 
         # assert
         assert account is not None
-        assert account.active_session
+        assert account.active_session is not None
 
         self.client.logout(account)
